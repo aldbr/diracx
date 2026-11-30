@@ -1,4 +1,6 @@
-FROM ghcr.io/prefix-dev/pixi:latest AS build
+# Base images are pinned by digest so that a tag always gets the same layers;
+# Renovate updates the digests.
+FROM ghcr.io/prefix-dev/pixi:latest@sha256:ca499ee4b996de4b22d1a6a269d2093a310f9bd0a1806cc73ba1086ebc097ff6 AS build
 
 ARG PIXI_ENV=container-services
 
@@ -38,7 +40,7 @@ RUN pixi install --frozen -e ${PIXI_ENV}
 # Generate activation script
 RUN pixi shell-hook -e ${PIXI_ENV} > /activate.sh
 
-FROM ubuntu:26.04
+FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
 
 ARG PIXI_ENV=container-services
 ENV PIXI_ENV=${PIXI_ENV}

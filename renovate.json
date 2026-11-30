@@ -5,6 +5,17 @@
   ],
   "packageRules": [
     {
+      "description": "Base image digests in the Dockerfile: group them, and let them through the release-age cooldown, since a moving tag such as pixi:latest has no release timestamp and its digest updates would otherwise be held forever.",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "groupName": "container base images",
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
       "description": "Group all Autorest updates together",
       "matchManagers": [
         "custom.regex"
