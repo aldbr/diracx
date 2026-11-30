@@ -1,0 +1,32 @@
+name: Clean up untagged images
+
+# Every push to main moves the :dev tags and leaves the previous images
+# untagged; an abandoned release or a re-run docker job leaves some too.
+# This deletes untagged images older than 30 days. A release waits at most
+# 30 days for its pypi approval, so images still waiting to be tagged are
+# kept. The action keeps every platform manifest and attestation that a
+# tagged image refers to.
+on:
+  schedule:
+    - cron: '0 4 * * 1' # Mondays at 04:00 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  cleanup:
+    if: github.repository == 'DIRACGrid/diracx'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write  # delete package versions on ghcr.io
+    steps:
+      - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          packages: diracx/services,diracx/tasks,diracx/client
+          delete-untagged: true
+          older-than: 30 days
+          # Check that every multi-arch image still has all its platforms.
+          validate: true
+          # Only lists what it would delete: read the log of the first runs,
+          # then remove this line.
+          dry-run: true
