@@ -88,7 +88,7 @@ jobs:
     # Pushes and releases only in DIRACGrid/diracx: a release in a fork must
     # not start publish and docker (they need build).
     if: >-
-      github.repository == 'DIRACGrid/diracx'
+      github.repository == 'aldbr/diracx'
       || (github.event_name != 'push' && github.event_name != 'release')
     runs-on: "ubuntu-latest"
     outputs:
@@ -190,14 +190,12 @@ jobs:
           path: dist/
       # Use trusted publisher for pypi
       # https://docs.pypi.org/trusted-publishers/
-      - name: Publish package on PyPI
-        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
-        with:
-          # Generate and upload PEP 740 attestations (build provenance) for the wheels.
-          attestations: true
-          # Re-running the failed job after a partial upload sends the same
-          # files again (same diracx-dist artifact): skip those already there.
-          skip-existing: true
+      - name: TEST fake PyPI upload
+        env:
+          TAG: ${{ needs.build.outputs.new-version }}
+        run: |
+          echo "TEST attempt $GITHUB_RUN_ATTEMPT: files that would be uploaded"
+          sha256sum dist/* | tee /dev/stderr | sha256sum | sed 's/^/TEST dist fingerprint: /'
 
   docker:
     # Builds the images once and pushes them by digest only, with no tag. A
@@ -253,13 +251,13 @@ jobs:
           file: containers/Dockerfile
           build-args: PIXI_ENV=container-services
           # Pushed by digest only: dev-tags or release-tags attach the tags.
-          outputs: type=image,name=ghcr.io/diracgrid/diracx/services,push-by-digest=true,name-canonical=true,push=${{ env.PUSH }}
-          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=ghcr.io/aldbr/diracx-release-test/services,push-by-digest=true,name-canonical=true,push=${{ env.PUSH }}
+          platforms: linux/amd64
       - name: Attest services (release)
         if: ${{ needs.build.outputs.create-release == 'true' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-name: ghcr.io/diracgrid/diracx/services
+          subject-name: ghcr.io/aldbr/diracx-release-test/services
           subject-digest: ${{ steps.build-services.outputs.digest }}
           push-to-registry: true
       - name: Build tasks
@@ -270,13 +268,13 @@ jobs:
           file: containers/Dockerfile
           build-args: PIXI_ENV=container-tasks
           # Pushed by digest only: dev-tags or release-tags attach the tags.
-          outputs: type=image,name=ghcr.io/diracgrid/diracx/tasks,push-by-digest=true,name-canonical=true,push=${{ env.PUSH }}
-          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=ghcr.io/aldbr/diracx-release-test/tasks,push-by-digest=true,name-canonical=true,push=${{ env.PUSH }}
+          platforms: linux/amd64
       - name: Attest tasks (release)
         if: ${{ needs.build.outputs.create-release == 'true' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-name: ghcr.io/diracgrid/diracx/tasks
+          subject-name: ghcr.io/aldbr/diracx-release-test/tasks
           subject-digest: ${{ steps.build-tasks.outputs.digest }}
           push-to-registry: true
       - name: Build client
@@ -287,13 +285,13 @@ jobs:
           file: containers/Dockerfile
           build-args: PIXI_ENV=container-client
           # Pushed by digest only: dev-tags or release-tags attach the tags.
-          outputs: type=image,name=ghcr.io/diracgrid/diracx/client,push-by-digest=true,name-canonical=true,push=${{ env.PUSH }}
-          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=ghcr.io/aldbr/diracx-release-test/client,push-by-digest=true,name-canonical=true,push=${{ env.PUSH }}
+          platforms: linux/amd64
       - name: Attest client (release)
         if: ${{ needs.build.outputs.create-release == 'true' }}
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-name: ghcr.io/diracgrid/diracx/client
+          subject-name: ghcr.io/aldbr/diracx-release-test/client
           subject-digest: ${{ steps.build-client.outputs.digest }}
           push-to-registry: true
 
@@ -337,7 +335,7 @@ jobs:
           for pair in "services=$SERVICES" "tasks=$TASKS" "client=$CLIENT"; do
             img="${pair%%=*}"
             docker buildx imagetools create \
-              -t "ghcr.io/diracgrid/diracx/$img:dev" "ghcr.io/diracgrid/diracx/$img@${pair#*=}"
+              -t "ghcr.io/aldbr/diracx-release-test/$img:dev" "ghcr.io/aldbr/diracx-release-test/$img@${pair#*=}"
           done
 
   release-tags:
@@ -365,6 +363,13 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: TEST pre-seed a conflicting client tag
+        if: ${{ needs.build.outputs.new-version == 'v9.9.9rc3' }}
+        env:
+          TAG: ${{ needs.build.outputs.new-version }}
+        run: |
+          docker buildx imagetools create -t "ghcr.io/aldbr/diracx-release-test/client:$TAG" "ghcr.io/aldbr/diracx-release-test/client:v9.9.9rc1"
+          echo "TEST client:$TAG now points to the v9.9.9rc1 client digest"
       - name: Tag the release images
         env:
           TAG: ${{ needs.build.outputs.new-version }}
@@ -387,7 +392,7 @@ jobs:
           for pair in "services=$SERVICES" "tasks=$TASKS" "client=$CLIENT"; do
             img="${pair%%=*}"
             digest="${pair#*=}"
-            repo="diracgrid/diracx/$img"
+            repo="aldbr/diracx-release-test/$img"
             ref="ghcr.io/$repo:$TAG"
             # Only a registry 404 counts as missing: any other answer fails.
             token="$(curl -fsS -u "$GITHUB_ACTOR:$GH_TOKEN" "https://ghcr.io/token?scope=repository:$repo:pull" | jq -er .token)"
@@ -412,4 +417,5 @@ jobs:
           # client last: Renovate watches it, so it only sees complete releases.
           for item in ${todo[@]+"${todo[@]}"}; do
             docker buildx imagetools create -t "${item%%=*}" "${item#*=}"
+            echo "TEST tagged ${item%%=*} -> ${item#*=}"
           done
