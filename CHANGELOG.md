@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.2](https://github.com/aldbr/diracx/compare/v0.7.1...v0.7.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* third change, after v0.7.1 ([1126eb1](https://github.com/aldbr/diracx/commit/1126eb1266713f88c1ab232d165e3ada210cc279))
+
 ## [0.7.1](https://github.com/aldbr/diracx/compare/v0.7.0...v0.7.1) (2026-12-01)
 
 
