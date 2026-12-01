@@ -1,12 +1,5 @@
 # Changelog
 
-## [0.7.1](https://github.com/aldbr/diracx/compare/v0.7.0...v0.7.1) (2026-12-01)
-
-
-### Bug Fixes
-
-* first change for the release-please skip test ([c301017](https://github.com/aldbr/diracx/commit/c301017d8318a5badd05793a39b77eb04d809d7b))
-
 ## [0.7.0](https://github.com/DIRACGrid/diracx/compare/v0.6.1...v0.7.0) (2026-10-27)
 
 
