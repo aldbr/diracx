@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - rp-test
   # A release manager publishes the draft release made by release-please. That
   # creates the tag (CI is not allowed to) and starts the publish.
   release:
@@ -33,7 +34,7 @@ jobs:
     name: release-please
     if: >-
       (github.event_name == 'push' || github.event_name == 'release')
-      && github.repository == 'DIRACGrid/diracx'
+      && github.repository == 'aldbr/diracx'
     concurrency:
       group: release-please
       cancel-in-progress: false
@@ -57,7 +58,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           # Always main's manifest: a release or re-run SHA can be an older commit.
-          MANIFEST_REF: ${{ github.event.repository.default_branch }}
+          MANIFEST_REF: rp-test
         run: |
           version="$(gh api "repos/$GITHUB_REPOSITORY/contents/.release-please-manifest.json?ref=$MANIFEST_REF" \
             --jq .content | base64 -d | jq -er '."."')"
@@ -78,10 +79,12 @@ jobs:
         if: steps.pending.outputs.draft != 'true'
         with:
           skip-github-pull-request: true
+          target-branch: rp-test
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         if: steps.pending.outputs.draft != 'true' && steps.release.outputs.releases_created != 'true'
         with:
           skip-github-release: true
+          target-branch: rp-test
 
   build:
     name: Build distribution 📦
