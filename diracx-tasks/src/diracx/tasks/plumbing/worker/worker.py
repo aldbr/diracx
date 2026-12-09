@@ -516,8 +516,13 @@ class Worker:
         error_type = error_info.get("type", "Exception")
         error_msg = error_info.get("message", "")
 
-        # Reconstruct exception for the retry policy
-        exc = Exception(f"[{error_type}] {error_msg}")
+        # The retry policy gets the exception the task raised, so it can
+        # tell a transient error from a permanent one (DX-ADR-001)
+        exc = result.exception
+        if not isinstance(exc, Exception):
+            # No exception in hand (result built elsewhere), or a
+            # BaseException such as CancelledError: rebuild one from the error
+            exc = Exception(f"[{error_type}] {error_msg}")
 
         retry_at = task_cls.retry_policy.schedule_retry(attempt + 1, exc)
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 from diracx.tasks.plumbing.base_task import BaseTask
@@ -10,6 +11,7 @@ from diracx.tasks.plumbing.broker.models import ReceivedMessage, TaskMessage, Ta
 from diracx.tasks.plumbing.depends import CallbackSpawner
 from diracx.tasks.plumbing.enums import Priority, Size
 from diracx.tasks.plumbing.factory import wrap_task
+from diracx.tasks.plumbing.retry_policies import RetryPolicyBase
 from diracx.tasks.plumbing.worker.worker import Worker
 
 from .conftest import FailOnceTask
@@ -102,6 +104,61 @@ async def test_worker_schedules_retry_on_failure(
     mock_redis.zadd.assert_called_once()
     call_args = mock_redis.zadd.call_args
     assert call_args[0][0] == "diracx:tasks:delayed"
+
+
+class _PermanentError(Exception):
+    pass
+
+
+_seen_by_policy: list[Exception] = []
+
+
+class _NoRetryOnPermanentError(RetryPolicyBase):
+    def schedule_retry(self, attempt: int, exception: Exception) -> datetime | None:
+        _seen_by_policy.append(exception)
+        if isinstance(exception, _PermanentError):
+            return None
+        return datetime.now(tz=UTC)
+
+
+class _FailsPermanentlyTask(BaseTask):
+    priority = Priority.NORMAL
+    size = Size.SMALL
+    retry_policy = _NoRetryOnPermanentError()
+
+    async def execute(self) -> None:
+        raise _PermanentError("needs an operator")
+
+
+async def test_retry_policy_gets_the_exception_the_task_raised(broker):
+    """A retry policy can tell errors apart by their type (DX-ADR-001)."""
+    task_name = "test:_FailsPermanentlyTask"
+    worker = Worker(
+        broker=broker,
+        task_registry={task_name: wrap_task(_FailsPermanentlyTask)},
+        task_class_registry={task_name: _FailsPermanentlyTask},
+    )
+    task_msg = TaskMessage(
+        task_id="t-permanent",
+        task_name=task_name,
+        labels={"priority": "normal", "size": "small"},
+        task_args=[],
+        task_kwargs={},
+    )
+    mock_redis = AsyncMock()
+    mock_redis.__aenter__ = AsyncMock(return_value=mock_redis)
+    mock_redis.__aexit__ = AsyncMock(return_value=False)
+    _seen_by_policy.clear()
+
+    with patch.object(worker, "_get_redis", return_value=mock_redis):
+        result = await worker.run_task(worker.task_registry[task_name], task_msg)
+        await worker._handle_failure(task_msg, result)
+
+    [seen] = _seen_by_policy
+    assert isinstance(seen, _PermanentError)
+    assert str(seen) == "needs an operator"
+    # Not retried: nothing was added to the delayed ZSET
+    mock_redis.zadd.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
